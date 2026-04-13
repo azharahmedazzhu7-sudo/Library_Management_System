@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library Management</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; max-width: 900px; }
+    h1 { margin-bottom: 0.25rem; }
+    form { margin-bottom: 1.5rem; }
+    label { display: block; margin-top: 0.75rem; }
+    input[type=text], input[type=number] { width: 100%; max-width: 320px; padding: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+    th { background: #f4f4f4; }
+    button { padding: 0.5rem 0.9rem; margin-top: 0.5rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+    .message { margin-top: 0.75rem; color: green; }
+    .error { color: red; }
+  </style>
+</head>
+<body>
+  <h1>Library Management System</h1>
+
+  <section>
+    <h2>Add New Book</h2>
+    <form id="add-book-form">
+      <div class="controls">
+        <label>
+          Title
+          <input type="text" id="title" required />
+        </label>
+        <label>
+          Author
+          <input type="text" id="author" required />
+        </label>
+        <label>
+          Year
+          <input type="number" id="year" min="1" required />
+        </label>
+        <label>
+          Copies
+          <input type="number" id="copies" min="1" value="1" required />
+        </label>
+      </div>
+      <button type="submit">Add Book</button>
+    </form>
+    <div id="status" class="message"></div>
+  </section>
+
+  <section>
+    <h2>Search Books</h2>
+    <form id="search-form">
+      <input type="text" id="search-query" placeholder="Search by title or author" />
+      <button type="submit">Search</button>
+      <button type="button" id="clear-search">Show All</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Books</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Title</th>
+          <th>Author</th>
+          <th>Year</th>
+          <th>Available</th>
+          <th>Total</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="book-list"></tbody>
+    </table>
+  </section>
+
+  <script>
+    const status = document.getElementById('status');
+    const bookList = document.getElementById('book-list');
+
+    async function fetchBooks(query = '') {
+      const url = query ? `/api/books?q=${encodeURIComponent(query)}` : '/api/books';
+      const response = await fetch(url);
+      return response.json();
+    }
+
+    function renderBooks(books) {
+      bookList.innerHTML = books.map(book => `
+        <tr>
+          <td>${book.id}</td>
+          <td>${book.title}</td>
+          <td>${book.author}</td>
+          <td>${book.year}</td>
+          <td>${book.available_copies}</td>
+          <td>${book.total_copies}</td>
+          <td>
+            <button onclick="borrowBook(${book.id})">Borrow</button>
+            <button onclick="returnBook(${book.id})">Return</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadBooks(query = '') {
+      const books = await fetchBooks(query);
+      renderBooks(books);
+    }
+
+    async function borrowBook(bookId) {
+      const response = await fetch(`/api/borrow/${bookId}`, { method: 'POST' });
+      const result = await response.json();
+      status.textContent = result.error || 'Book borrowed successfully.';
+      status.className = response.ok ? 'message' : 'error';
+      loadBooks(document.getElementById('search-query').value);
+    }
+
+    async function returnBook(bookId) {
+      const response = await fetch(`/api/return/${bookId}`, { method: 'POST' });
+      const result = await response.json();
+      status.textContent = result.error || 'Book returned successfully.';
+      status.className = response.ok ? 'message' : 'error';
+      loadBooks(document.getElementById('search-query').value);
+    }
+
+    document.getElementById('add-book-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const payload = {
+        title: document.getElementById('title').value,
+        author: document.getElementById('author').value,
+        year: Number(document.getElementById('year').value),
+        copies: Number(document.getElementById('copies').value),
+      };
+      const response = await fetch('/api/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (response.ok) {
+        status.textContent = `Added book: ${result.title}`;
+        status.className = 'message';
+        event.target.reset();
+        loadBooks();
+      } else {
+        status.textContent = result.error || 'Unable to add book.';
+        status.className = 'error';
+      }
+    });
+
+    document.getElementById('search-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = document.getElementById('search-query').value.trim();
+      loadBooks(query);
+    });
+
+    document.getElementById('clear-search').addEventListener('click', () => {
+      document.getElementById('search-query').value = '';
+      loadBooks();
+    });
+
+    loadBooks();
+  </script>
+</body>
+</html>
